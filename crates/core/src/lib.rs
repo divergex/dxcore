@@ -1,4 +1,4 @@
-#![doc = include_str!("../../../docs/guides/getting-started.md")]
+#![doc = include_str!("../docs/guides/getting-started.md")]
 
 #[cfg(feature = "ibkr")]
 pub use ibapi::accounts::{AccountPortfolioValue, AccountValue};
