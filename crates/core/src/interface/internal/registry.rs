@@ -120,18 +120,19 @@ pub fn registry_guard() -> MutexGuard<'static, Registry> {
 
 fn register_defaults(registry: &mut Registry) {
     registry.register(ServiceSpec::new("strategy").with_set("on_step", &[Protocol::Http]));
+    let both = [Protocol::Http, Protocol::Ws];
     registry.register(
         ServiceSpec::new("trading")
-            .with_get("market_history", &[Protocol::Http])
-            .with_get("quote", &[Protocol::Http])
-            .with_post("submit_order", &[Protocol::Http])
-            .with_get("orders", &[Protocol::Http])
-            .with_get("executions", &[Protocol::Http])
-            .with_get("portfolio", &[Protocol::Http])
-            .with_get("listen_async", &[Protocol::Http])
-            .with_get("events", &[Protocol::Http])
-            .with_set("step", &[Protocol::Http])
-            .with_get("now", &[Protocol::Http]),
+            .with_get("market_history", &both)
+            .with_get("quote", &both)
+            .with_post("submit_order", &both)
+            .with_get("orders", &both)
+            .with_get("executions", &both)
+            .with_get("portfolio", &both)
+            .with_get("listen_async", &both)
+            .with_get("events", &both)
+            .with_set("step", &both)
+            .with_get("now", &both),
     );
     registry.register(
         ServiceSpec::new("mesh")

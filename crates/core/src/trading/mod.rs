@@ -1,5 +1,7 @@
 pub mod engine;
+pub mod exchange;
 pub mod executor;
+pub mod matcher;
 pub mod order;
 pub mod order_book;
 pub mod schema;
@@ -8,6 +10,11 @@ pub mod view;
 
 pub use engine::{BaseOrderEngine, BaseOrderEngineState, OrderEngine};
 pub use executor::{AsyncExecutor, OutputRow, SyncExecutor};
+pub use exchange::{
+    Exchange, ExchangeConfig, ExchangeEvent, ExchangeSession, Liquidity, MarketData, MarketEvent,
+    OrderKind,
+};
+pub use matcher::{Matcher, MatcherCommand, MatcherHandle, MatcherReport};
 pub use order::{
     Intent, Order, OrderData, OrderError, OrderId, OrderIntent, OrderPrice, OrderQuantity,
     OrderType, Side, Signal,

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use reqwest::blocking::Client;
 use serde_json::{json, Value};
 
-use dxcore::network::mesh::{MeshService, Registration};
+use dxcore::network::mesh::{MeshService, Naming, Registration};
 use dxcore::network::Protocol;
 use dxcore::network::servers::{HttpServer, ServerHandle};
 use dxcore::network::services::{
@@ -110,7 +110,7 @@ fn mesh_registers_locally_and_serves() {
     assert_eq!(resp.status(), 200);
     assert_eq!(resp.json::<Value>().unwrap().as_array().unwrap().len(), 1);
 
-    let resp = c.get(format!("{base}/discover?protocol=ws")).send().unwrap();
+    let resp = c.get(format!("{base}/discover?protocol=grpc")).send().unwrap();
     assert_eq!(resp.status(), 400);
 
     handle.stop().unwrap();
@@ -195,7 +195,7 @@ fn mesh_registers_over_http() {
         .unwrap();
     assert_eq!(resp.status(), 200);
 
-    let bad = json!({ "name": "x", "url": "http://x", "protocols": ["ws"] });
+    let bad = json!({ "name": "x", "url": "http://x", "protocols": ["grpc"] });
     let resp = c
         .post(format!("{base}/services"))
         .body(bad.to_string())
@@ -274,7 +274,8 @@ fn registration_builder_registers_and_unregisters() {
 
     let builder = Registration::builder(Arc::clone(&market_data), "http://127.0.0.1:9001");
     let payload = builder.build();
-    assert_eq!(payload.name, "market-data");
+    assert!(payload.name.starts_with("market-data/"));
+    assert_eq!(builder.build().name, payload.name);
     assert_eq!(payload.url, "http://127.0.0.1:9001");
     assert_eq!(payload.protocols, vec![Protocol::Http]);
     assert_eq!(
@@ -292,7 +293,7 @@ fn registration_builder_registers_and_unregisters() {
     let resp = c.get(format!("{base}/discover")).send().unwrap();
     let list: Value = resp.json().unwrap();
     assert_eq!(list.as_array().unwrap().len(), 1);
-    assert_eq!(list[0]["name"], "market-data");
+    assert_eq!(list[0]["name"], payload.name);
     assert_eq!(list[0]["url"], "http://127.0.0.1:9001");
     assert_eq!(list[0]["protocols"], json!(["http"]));
     assert_eq!(list[0]["uuid"], registered.uuid());
@@ -389,5 +390,44 @@ fn explicit_unregister_deletes_once() {
     let resp = c.get(format!("{base}/discover")).send().unwrap();
     assert_eq!(resp.json::<Value>().unwrap(), json!([]));
 
+    handle.stop().unwrap();
+}
+
+#[test]
+fn generated_names_are_the_service_name_and_a_fresh_uuid() {
+    let first = Registration::builder(market_data(), "http://127.0.0.1:9001").build();
+    let second = Registration::builder(market_data(), "http://127.0.0.1:9001").build();
+
+    for name in [&first.name, &second.name] {
+        let suffix = name.strip_prefix("market-data/").expect("service name prefix");
+        assert_eq!(suffix.len(), 36, "uuid suffix in {name}");
+    }
+    assert_ne!(first.name, second.name);
+}
+
+#[test]
+fn a_fixed_name_replaces_the_generated_one() {
+    let payload = Registration::builder(market_data(), "http://127.0.0.1:9001")
+        .name("desk-a")
+        .build();
+    assert_eq!(payload.name, "desk-a");
+}
+
+#[test]
+fn a_naming_function_receives_the_service_name() {
+    let (base, handle) = spawn_server(Arc::new(MeshService::new()));
+    let c = client();
+
+    let registered = Registration::builder(market_data(), "http://127.0.0.1:9001")
+        .mesh(base.clone())
+        .naming(Naming::with(|service| format!("alice/{service}")))
+        .register()
+        .unwrap();
+
+    let resp = c.get(format!("{base}/discover")).send().unwrap();
+    let list: Value = resp.json().unwrap();
+    assert_eq!(list[0]["name"], "alice/market-data");
+
+    registered.unregister().unwrap();
     handle.stop().unwrap();
 }

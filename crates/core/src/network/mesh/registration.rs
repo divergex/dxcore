@@ -1,7 +1,9 @@
-use std::sync::Arc;
+use std::fmt;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use reqwest::blocking::Client;
+use uuid::Uuid;
 
 use crate::interface::internal::{
     http_register, http_unregister, HttpAccessor, InterfaceFactory, MeshInterface,
@@ -14,6 +16,42 @@ use crate::Error;
 // Drop unregisters synchronously, so an unreachable mesh must not hang the
 // process waiting to exit.
 const MESH_TIMEOUT: Duration = Duration::from_secs(5);
+
+#[derive(Clone, Default)]
+pub enum Naming {
+    #[default]
+    Generated,
+    Fixed(String),
+    With(Arc<dyn Fn(&str) -> String + Send + Sync>),
+}
+
+impl Naming {
+    pub fn fixed(name: impl Into<String>) -> Self {
+        Self::Fixed(name.into())
+    }
+
+    pub fn with(f: impl Fn(&str) -> String + Send + Sync + 'static) -> Self {
+        Self::With(Arc::new(f))
+    }
+
+    pub fn resolve(&self, service: &str) -> String {
+        match self {
+            Self::Generated => format!("{service}/{}", Uuid::new_v4()),
+            Self::Fixed(name) => name.clone(),
+            Self::With(f) => f(service),
+        }
+    }
+}
+
+impl fmt::Debug for Naming {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Generated => f.write_str("Generated"),
+            Self::Fixed(name) => f.debug_tuple("Fixed").field(name).finish(),
+            Self::With(_) => f.write_str("With(..)"),
+        }
+    }
+}
 
 impl Registration {
     /// The registration a served service announces: its name, url, protocol and
@@ -55,6 +93,10 @@ pub struct RegistrationBuilder {
     service: Arc<dyn Service>,
     url: String,
     mesh: Option<String>,
+    naming: Naming,
+    protocol: Protocol,
+    // Resolved on first use so `build` and `register` agree on a generated name.
+    name: OnceLock<String>,
 }
 
 impl RegistrationBuilder {
@@ -63,6 +105,9 @@ impl RegistrationBuilder {
             service,
             url: url.into(),
             mesh: None,
+            naming: Naming::default(),
+            protocol: Protocol::Http,
+            name: OnceLock::new(),
         }
     }
 
@@ -72,9 +117,29 @@ impl RegistrationBuilder {
         self
     }
 
+    pub fn protocol(mut self, protocol: Protocol) -> Self {
+        self.protocol = protocol;
+        self
+    }
+
+    pub fn naming(mut self, naming: Naming) -> Self {
+        self.naming = naming;
+        self.name = OnceLock::new();
+        self
+    }
+
+    pub fn name(self, name: impl Into<String>) -> Self {
+        self.naming(Naming::fixed(name))
+    }
+
     /// The payload as it will be sent.
     pub fn build(&self) -> Registration {
-        Registration::of(&self.service, self.url.clone(), Protocol::Http)
+        let mut registration = Registration::of(&self.service, self.url.clone(), self.protocol);
+        let name = self
+            .name
+            .get_or_init(|| self.naming.resolve(&registration.name));
+        registration.name = name.clone();
+        registration
     }
 
     /// Registers with the configured mesh, returning a handle that can remove

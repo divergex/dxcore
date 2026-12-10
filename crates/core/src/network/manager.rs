@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::sync::Arc;
 
-use crate::network::mesh::{RegistrationBuilder, RegistrationHandle};
+use crate::network::mesh::{Naming, RegistrationBuilder, RegistrationHandle};
 use crate::network::servers::{HttpServer, Server};
 use crate::network::services::{Service, ServiceError};
 
@@ -16,6 +16,7 @@ use crate::network::services::{Service, ServiceError};
 /// `S` is the server implementation, defaulting to [`HttpServer`].
 pub struct ServiceManager<S: Server = HttpServer> {
     services: HashMap<String, Managed<S>>,
+    naming: Naming,
 }
 
 struct Managed<S: Server> {
@@ -30,7 +31,13 @@ impl<S: Server> ServiceManager<S> {
     pub fn new() -> Self {
         Self {
             services: HashMap::new(),
+            naming: Naming::default(),
         }
+    }
+
+    pub fn with_naming(mut self, naming: Naming) -> Self {
+        self.naming = naming;
+        self
     }
 
     /// Register `service` under `name`. Fails if `name` is already taken.
@@ -88,18 +95,21 @@ impl<S: Server> ServiceManager<S> {
         self.services.get(name).and_then(|m| m.addr)
     }
 
-    /// Announce every running server to the mesh at `mesh_url`. Already
-    /// registered services are left alone; if one registration fails, those
-    /// made by this call are rolled back.
     pub fn register_to_mesh(&mut self, mesh_url: &str) -> Result<(), ServiceError> {
         let mut fresh: Vec<(String, RegistrationHandle)> = Vec::new();
         for (name, managed) in &mut self.services {
             if managed.registration.is_some() || managed.handle.is_none() {
                 continue;
             }
-            let url = format!("http://{}", managed.addr.expect("started server has an address"));
+            let url = format!(
+                "{}://{}",
+                S::PROTOCOL.as_str(),
+                managed.addr.expect("started server has an address")
+            );
             let handle = RegistrationBuilder::new(Arc::clone(&managed.service), url)
                 .mesh(mesh_url)
+                .protocol(S::PROTOCOL)
+                .naming(self.naming.clone())
                 .register()
                 .map_err(|e| ServiceError::Internal(e.to_string()))?;
             fresh.push((name.clone(), handle));

@@ -2,6 +2,7 @@ mod helpers;
 
 mod executor_async;
 mod executor_sync;
+mod matcher;
 mod order_book;
 mod order_engine;
 mod schema;

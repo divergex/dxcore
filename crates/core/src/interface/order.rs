@@ -14,6 +14,7 @@ pub enum OrderStatus {
     Pending,
     PartiallyFilled,
     Filled,
+    Cancelled,
     Rejected(String),
 }
 

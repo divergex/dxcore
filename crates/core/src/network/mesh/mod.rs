@@ -10,7 +10,7 @@ use crate::network::services::{Request, Response, Service, ServiceError};
 
 mod registration;
 
-pub use registration::{RegistrationBuilder, RegistrationHandle};
+pub use registration::{Naming, RegistrationBuilder, RegistrationHandle};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Endpoint {

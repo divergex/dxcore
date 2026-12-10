@@ -9,6 +9,10 @@ use super::http::{
     HttpAccessor, http_events, http_executions, http_listen_async, http_market_history, http_now,
     http_orders, http_portfolio, http_quote, http_step, http_submit_order,
 };
+use super::ws::{
+    WsAccessor, ws_events, ws_executions, ws_listen_async, ws_market_history, ws_now, ws_orders,
+    ws_portfolio, ws_quote, ws_step, ws_submit_order,
+};
 use super::{Interface, InterfaceFactory};
 use crate::core::{Instrument, Portfolio};
 use crate::interface::{
@@ -60,6 +64,19 @@ impl TradingProxy {
     }
 
     pub fn connect(url: impl Into<String>) -> Result<Self, Error> {
+        let url = url.into();
+        if url.starts_with("wss://") {
+            return Err(Error::Interface(
+                "wss:// is not supported: the WebSocket client has no TLS".into(),
+            ));
+        }
+        if url.starts_with("ws://") {
+            return Self::connect_ws(&url);
+        }
+        Self::connect_http(url)
+    }
+
+    fn connect_http(url: String) -> Result<Self, Error> {
         let interface = InterfaceFactory::new("trading")
             .accessor(Protocol::Http, HttpAccessor::new(url))
             .get("market_history", Protocol::Http, http_market_history)
@@ -72,6 +89,23 @@ impl TradingProxy {
             .get("events", Protocol::Http, http_events)
             .get("now", Protocol::Http, http_now)
             .set("step", Protocol::Http, http_step)
+            .build()?;
+        Ok(Self::new(interface))
+    }
+
+    fn connect_ws(url: &str) -> Result<Self, Error> {
+        let interface = InterfaceFactory::new("trading")
+            .accessor(Protocol::Ws, WsAccessor::new(url)?)
+            .get("market_history", Protocol::Ws, ws_market_history)
+            .get("quote", Protocol::Ws, ws_quote)
+            .post("submit_order", Protocol::Ws, ws_submit_order)
+            .get("orders", Protocol::Ws, ws_orders)
+            .get("executions", Protocol::Ws, ws_executions)
+            .get("portfolio", Protocol::Ws, ws_portfolio)
+            .get("listen_async", Protocol::Ws, ws_listen_async)
+            .get("events", Protocol::Ws, ws_events)
+            .get("now", Protocol::Ws, ws_now)
+            .set("step", Protocol::Ws, ws_step)
             .build()?;
         Ok(Self::new(interface))
     }

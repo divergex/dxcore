@@ -1,3 +1,4 @@
+use super::feed::Feed;
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::{Arc, RwLock};
@@ -59,6 +60,10 @@ pub trait Service: Send + Sync {
     }
 
     fn endpoints(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn feeds(&self) -> Vec<Feed> {
         Vec::new()
     }
 }

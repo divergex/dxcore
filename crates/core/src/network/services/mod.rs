@@ -1,5 +1,6 @@
 pub mod attribute;
 mod base;
+mod feed;
 pub mod functional;
 
 use std::sync::{Arc, RwLock};
@@ -9,6 +10,7 @@ use serde::Serialize;
 
 pub use attribute::{Attribute, AttributeService};
 pub use base::{Request, Response, Service, ServiceError};
+pub use feed::{Feed, FeedCursor, FeedEvent};
 pub use functional::FunctionalService;
 
 /// Serves one instance's attributes and functions; attribute names take

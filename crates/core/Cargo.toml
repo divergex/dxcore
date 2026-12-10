@@ -9,7 +9,7 @@ repository.workspace = true
 [features]
 integration = []
 strategies = []
-ibkr = ["dep:ibapi"]
+ibkr = ["dep:ibapi", "dep:dotenvy"]
 
 [dependencies]
 ibapi = { version = "3", optional = true, features = [
@@ -17,15 +17,20 @@ ibapi = { version = "3", optional = true, features = [
 ], default-features = false }
 jiff = { version = "0.2", default-features = false, features = ["std", "serde"] }
 futures = { version = "0.3", default-features = false, features = ["std", "executor"] }
-dotenvy = "0.15"
-polars = { version = "0.46", features = ["dtype-date", "strings", "json"] }
+dotenvy = { version = "0.15", optional = true }
+polars = { version = "0.46", default-features = false, features = ["dtype-date", "strings", "json", "temporal"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "blocking", "cookies"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["time", "rt", "rt-multi-thread", "macros"] }
+tokio = { version = "1", features = ["time"] }
 tokio-stream = { version = "0.1", features = ["time"] }
 tiny_http = "0.12"
 uuid = { version = "1", features = ["v4"] }
+tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+
+[dev-dependencies]
+dotenvy = "0.15"
+tokio = { version = "1", features = ["time", "rt", "rt-multi-thread", "macros"] }
 
 [[bin]]
 name = "dxcore"

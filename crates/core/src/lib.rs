@@ -61,6 +61,7 @@ impl std::error::Error for Error {}
 pub mod core;
 pub mod interface;
 pub mod network;
+pub mod queue;
 pub mod serialization;
 pub mod trading;
 #[cfg(feature = "strategies")]
