@@ -20,7 +20,7 @@ Some functionality sits behind feature flags:
 
 | Feature | Enables |
 | --- | --- |
-| `strategies` | The [`dxcore::strategies`](/api/dxcore/dxcore/strategies/index.html) module (`SmaCross`, the five-factor strategy). |
+| `strategies` | The [`dxcore::strategies`](/api/dxcore/strategies/index.html) module (`SmaCross`, the five-factor strategy). |
 | `ibkr` | The Interactive Brokers interface. Needs a running TWS or IB Gateway. |
 
 ```toml
@@ -67,4 +67,4 @@ cargo run --example getting_started
 
 - Run a bundled strategy end to end: `cargo run --example strategy --features strategies`.
 - Learn how orders are matched, filled and reported: [Exchange and order book](./exchange.mdx).
-- Turn a backtest into a service, or drive a broker through the same traits: see [`dxcore::interface`](/api/dxcore/dxcore/interface/index.html) and [`dxcore::network`](/api/dxcore/dxcore/network/index.html) in the API reference. The crate-level guide there has a runnable example of `BacktestService` and `TradingProxy`.
+- Turn a backtest into a service, or drive a broker through the same traits: see [`dxcore::interface`](/api/dxcore/interface/index.html) and [`dxcore::network`](/api/dxcore/network/index.html) in the API reference. The crate-level guide there has a runnable example of `BacktestService` and `TradingProxy`.
