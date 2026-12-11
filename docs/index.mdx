@@ -1,0 +1,19 @@
+---
+title: dxcore
+description: Market data, portfolios, strategies and a simulated exchange, in Rust with Python bindings.
+---
+
+dxcore is a Rust library for market data, portfolios, strategies and trading infrastructure, with Python bindings over the same core. These pages are the narrative guide; the [API reference](/api/dxcore/dxcore/index.html) documents every type and function.
+
+- [Getting started](./getting-started.mdx): install dxcore and run a first backtest.
+- [Exchange and order book](./exchange.mdx): how orders are matched, filled and reported.
+
+## What is in the box
+
+| Module | Purpose |
+| --- | --- |
+| [`dxcore::core`](/api/dxcore/dxcore/core/index.html) | Instruments, portfolios, accounts, and the `DataFrame` wrapper around polars. |
+| [`dxcore::trading`](/api/dxcore/dxcore/trading/index.html) | Strategies, views, order engines, executors, the order book and the exchange. |
+| [`dxcore::interface`](/api/dxcore/dxcore/interface/index.html) | Market data and brokers: backtest, Interactive Brokers, and external data sources. |
+| [`dxcore::network`](/api/dxcore/dxcore/network/index.html) | Services and meshes: expose an interface over HTTP and talk to it through a proxy. |
+| [`dxcore::strategies`](/api/dxcore/dxcore/strategies/index.html) | Ready-made strategies such as `SmaCross` (feature `strategies`). |

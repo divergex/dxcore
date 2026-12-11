@@ -1,0 +1,70 @@
+---
+title: Getting started
+description: Install dxcore and run a first backtest.
+---
+
+dxcore is a Rust library for market data, portfolios, strategies and trading infrastructure, with Python bindings over the same core. This page installs it and runs a first backtest. The [exchange and order book](./exchange.mdx) page covers the matching engine in depth.
+
+## Install
+
+### Rust
+
+The workspace has two crates: `crates/core` (the library, package name `dxcore`) and `crates/pybindings` (the Python extension). Add the library as a git dependency:
+
+```toml
+[dependencies]
+dxcore = { git = "https://github.com/divergex/dxcore" }
+```
+
+Some functionality sits behind feature flags:
+
+| Feature | Enables |
+| --- | --- |
+| `strategies` | The [`dxcore::strategies`](/api/dxcore/dxcore/strategies/index.html) module (`SmaCross`, the five-factor strategy). |
+| `ibkr` | The Interactive Brokers interface. Needs a running TWS or IB Gateway. |
+
+```toml
+dxcore = { git = "https://github.com/divergex/dxcore", features = ["strategies"] }
+```
+
+### Python
+
+The bindings need Python 3.12 or newer. Install the released package, or build from a checkout with [maturin](https://www.maturin.rs):
+
+```bash
+pip install dxcore
+# or, from a checkout of the repository
+pip install maturin && maturin develop
+```
+
+## Your first backtest
+
+A strategy decides *what* it wants and nothing else. An engine turns that into orders, and an executor drives the strategy over a dataset. The three parts are independent, so the same strategy runs through a different engine or executor unchanged.
+
+The strategy below buys 10 shares on the first step and then holds. Its output is a `Signal`, a *target* position rather than an order:
+
+```rust
+{{#include crates/core/examples/getting_started.rs:imports}}
+
+{{#include crates/core/examples/getting_started.rs:strategy}}
+```
+
+Run it over three rows of prices:
+
+```rust
+{{#include crates/core/examples/getting_started.rs:run}}
+```
+
+The executor returns one order. The second and third steps imply no change in position, so they produce nothing. `BaseOrderEngine` also validates what the strategy asks for: a missing instrument or a non-finite size comes back as an `OrderError` instead of a silently dropped order.
+
+The complete program is `crates/core/examples/getting_started.rs`:
+
+```bash
+cargo run --example getting_started
+```
+
+## Next steps
+
+- Run a bundled strategy end to end: `cargo run --example strategy --features strategies`.
+- Learn how orders are matched, filled and reported: [Exchange and order book](./exchange.mdx).
+- Turn a backtest into a service, or drive a broker through the same traits: see [`dxcore::interface`](/api/dxcore/dxcore/interface/index.html) and [`dxcore::network`](/api/dxcore/dxcore/network/index.html) in the API reference. The crate-level guide there has a runnable example of `BacktestService` and `TradingProxy`.

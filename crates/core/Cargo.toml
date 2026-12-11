@@ -73,3 +73,15 @@ path = "examples/serve_portfolio.rs"
 name = "serve_strategy_mesh"
 path = "examples/serve_strategy_mesh.rs"
 required-features = ["strategies"]
+
+[[example]]
+name = "order_book"
+path = "examples/order_book.rs"
+
+[[example]]
+name = "exchange"
+path = "examples/exchange.rs"
+
+[[example]]
+name = "getting_started"
+path = "examples/getting_started.rs"

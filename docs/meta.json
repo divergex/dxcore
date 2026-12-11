@@ -1,0 +1,6 @@
+{
+  "title": "dxcore",
+  "description": "Market data, portfolios, strategies and a simulated exchange",
+  "root": true,
+  "pages": ["index", "getting-started", "exchange"]
+}

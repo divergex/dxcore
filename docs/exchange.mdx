@@ -1,0 +1,209 @@
+---
+title: Exchange and order book
+description: The matching engine in three layers, from a single-threaded order book to a threaded multi-client exchange.
+---
+
+dxcore ships a small matching engine in three layers. Each layer wraps the one below it and adds one concern:
+
+```mermaid
+flowchart LR
+    A["ExchangeSession<br/>(client A)"] -->|submit / cancel| M
+    B["ExchangeSession<br/>(client B)"] -->|submit / cancel| M
+    subgraph V["Exchange: one venue per symbol"]
+        M["Matcher thread<br/>owns the OrderBook"] -->|MatcherReport| R["Router thread"]
+    end
+    R -->|"ExchangeEvent (to the order's owner)"| E["Session Receiver"]
+    R -->|MarketEvent| T["Tape subscribers"]
+    R -->|updates| D["MarketData snapshot"]
+```
+
+| Layer | Type | Concern |
+| --- | --- | --- |
+| Book | `OrderBook` | Matching rules. Single-threaded, synchronous, deterministic. |
+| Matcher | `Matcher` | Runs a book behind a command queue and publishes a log of reports. |
+| Exchange | `Exchange`, `ExchangeSession` | Many instruments, many clients, market data, per-client event routing. |
+
+Use the layer that matches what you need. `OrderBook` suits simulation and tests where you control the order of every call. `Matcher` suits a queue-driven simulation. `Exchange` suits several independent clients trading concurrently on a set of instruments.
+
+## The order book
+
+`OrderBook` keeps a bid side and an ask side. Orders match by **price-time priority**: a better price trades first, and at one price the order that arrived first trades first.
+
+Prices are integer *ticks* (`Price`), not floats. Integers compare and hash exactly, so two orders at the same price always share a level. `OrderBook::new(tick_size)` takes an integer tick size, and `normalize_price` floors a raw integer price onto the grid. Converting currency prices to ticks is the caller's job; `Exchange` does it for you.
+
+A book with three asks and one bid:
+
+```rust
+{{#include crates/core/examples/order_book.rs:setup}}
+```
+
+`depth` returns one `DepthLevel` per price, best first, with the total quantity and the number of orders at that price:
+
+```rust
+{{#include crates/core/examples/order_book.rs:depth}}
+```
+
+### Matching rules
+
+`submit` matches against the opposite side first, then deals with what is left.
+
+- **Crossing.** A buy matches asks priced at or below its limit; a sell matches bids at or above its limit. A market order has no limit and matches whatever is there.
+- **Trade price.** Every trade prints at the *resting* order's price, not the incoming order's. A buy limit at 101.00 that meets an ask at 100.50 trades at 100.50.
+- **Priority.** Within a level, makers fill in arrival order. A partially filled maker keeps its place in the queue.
+- **Remainder.** A limit order rests with whatever is left. A market order's remainder is **discarded**: it never rests, and `FillReport::remaining` tells you how much was dropped.
+- **Validation.** Quantity must be finite and positive, a limit order needs a price, and an id cannot be reused while its order is open. Violations return an `OrderBookError`.
+
+A limit buy that sweeps part of the book and rests the rest:
+
+```rust
+{{#include crates/core/examples/order_book.rs:crossing}}
+```
+
+`FillReport` carries the `trades` (each names the taker and the maker), the `remaining` quantity, and whether it `rested`.
+
+`cancel` removes an open order and returns it with its remaining quantity, or `None` if it is not open:
+
+```rust
+{{#include crates/core/examples/order_book.rs:cancel}}
+```
+
+A market order that is bigger than the available liquidity:
+
+```rust
+{{#include crates/core/examples/order_book.rs:market}}
+```
+
+### Cost
+
+Each side stores its levels in an arena, linked best to worst, with a hash index on price. Reaching an existing level is a hash lookup, and the best price is always at hand. Creating a *new* level costs `O(log n)` in the number of levels, because an ordered set positions it. Removing a level that has just emptied costs the same.
+
+The book is single-writer. For concurrency, put it behind a `Matcher`.
+
+## The matcher
+
+`Matcher` owns an `OrderBook` and speaks in messages:
+
+- **In:** `MatcherCommand::Submit(BookOrder)` and `MatcherCommand::Cancel(OrderId)`, over a bounded multi-producer queue.
+- **Out:** a log of `MatcherReport`, read by any number of subscribers.
+
+| Report | Meaning |
+| --- | --- |
+| `Accepted { id, remaining, rested }` | The order was valid. Always the first report for a submit. |
+| `Trade(Trade)` | One execution. A submit that crosses several makers yields several. |
+| `Cancelled { id, quantity }` | A cancel removed an open order. `quantity` is what was left. |
+| `Rejected { id, reason }` | An invalid submit, or a cancel of an order that is not open. |
+| `Top { bid, ask }` | The best bid or ask changed. Published once per command, after its other reports, and only when the top actually moved. |
+
+`Matcher::spawn` runs the matcher on its own thread and returns a `MatcherHandle`. `apply` and `poll` run commands on the calling thread, which gives a fully deterministic simulation with no threads.
+
+## The exchange
+
+`Exchange` hosts many instruments. Registering one starts two threads for it:
+
+1. a matcher thread that owns the instrument's book;
+2. a router thread that reads the matcher's reports, converts ticks back to prices, updates the market data, and delivers events to the right client.
+
+Each instrument is independent. Events are totally ordered *within* a symbol, with no ordering between symbols.
+
+### Registering instruments
+
+```rust
+{{#include crates/core/examples/exchange.rs:register}}
+```
+
+`register` takes the tick size as a float of up to nine decimals (`0.01`, `0.5`, `0.0001`). A tick that is not positive, not finite, or needs more precision fails, as does a symbol that is already registered.
+
+### Sessions and events
+
+Each client calls `connect`, which returns an `ExchangeSession` to send orders and a `Receiver<ExchangeEvent>` for the answers. A session is a cheap handle that you can clone and share across threads.
+
+```rust
+{{#include crates/core/examples/exchange.rs:connect}}
+```
+
+`submit(symbol, side, kind, quantity)` takes an `OrderKind` of `Market` or `Limit(price)`. It returns an `OrderId` immediately and does *not* wait for the match. What happened comes back as events:
+
+| Event | Sent to | Meaning |
+| --- | --- | --- |
+| `Accepted { remaining, rested }` | the submitter | The order was valid. `rested` says whether a remainder is now on the book. |
+| `Fill { price, quantity, liquidity }` | both sides of a trade | `Liquidity::Taker` for the incoming order, `Liquidity::Maker` for the resting one. |
+| `Cancelled { quantity }` | the owner | A cancel took effect. |
+| `Rejected { reason }` | the owner | The matcher refused the order or the cancel. |
+| `Lost { missed }` | every session | The router fell behind and `missed` reports were dropped. See [Slow consumers](#slow-consumers). |
+
+A resting sell, and then a market buy that takes part of it:
+
+```rust
+{{#include crates/core/examples/exchange.rs:rest}}
+```
+
+```rust
+{{#include crates/core/examples/exchange.rs:cross}}
+```
+
+Only the owner of an order hears about it. The maker above is told about its fill but not about the taker's `Accepted`.
+
+Cancelling releases what is still open:
+
+```rust
+{{#include crates/core/examples/exchange.rs:cancel}}
+```
+
+### Errors that come back immediately
+
+Some problems are caught in `submit` or `cancel` and returned as an `Error` instead of an event:
+
+- an unknown symbol;
+- a quantity that is not finite and positive;
+- a limit price that is not positive or not on the instrument's tick grid (`150.005` with a `0.01` tick);
+- a full order queue (`order_capacity`), or a closed venue;
+- cancelling an order that belongs to another connection.
+
+Anything the *matcher* decides arrives later as `Rejected`: cancelling an order that is no longer open, for example.
+
+### Order ids
+
+An `OrderId` is a `u64` that packs the connection id into the high 32 bits and a per-connection sequence into the low 32. That is how the router finds the owner of an order from its id alone, and how `cancel` refuses ids from other connections. A connection can mint about four billion orders before `submit` starts returning an error.
+
+### Market data
+
+There are two views of the market, with different guarantees.
+
+`snapshot(symbol)` returns `MarketData`: best `bid` and `ask`, the `last` trade price, cumulative `volume` and `trades`, and an `updated` timestamp in milliseconds. `mid()` gives the midpoint when both sides exist.
+
+`market(symbol)` returns a `Subscriber<MarketEvent>` for the tape: `Trade` for each execution and `Top` whenever the best bid or ask changes. A subscriber only sees events published *after* it was created, so subscribe before you trade.
+
+```rust
+{{#include crates/core/examples/exchange.rs:market_data}}
+```
+
+The snapshot is updated by the router thread. It can trail the events a session has already received by the router's current backlog. For example, it may not yet show the new best ask right after you get `Accepted`. If you need to know exactly what the market looked like at a given event, follow the tape.
+
+### Slow consumers
+
+Every queue in the exchange is bounded, and `ExchangeConfig` sets the sizes:
+
+| Field | Default | Bounds |
+| --- | --- | --- |
+| `order_capacity` | 4096 | Pending commands per instrument. A full queue makes `submit` return an error. |
+| `report_capacity` | 65536 | The matcher's report log. |
+| `event_capacity` | 16384 | Events pending per session. |
+| `market_capacity` | 4096 | The market tape. |
+
+Two things happen when a reader cannot keep up:
+
+- **The router lags the matcher.** The reports it missed are gone. Every session receives `Lost { symbol, missed }`, and the symbol's `MarketData` is marked `degraded`: `snapshot` returns an error for that symbol from then on, because the router's running totals (last price, volume, trade count) can no longer be trusted. Nothing clears the flag. Treat `Lost` as "my view of this symbol is stale", and size `report_capacity` so it does not happen.
+- **A session's event queue is full.** The exchange removes that connection's route. It receives no further events, and the rest of the exchange is unaffected. Reconnect with `connect` to resume.
+
+A slow client therefore never slows down matching. Drain a session's receiver promptly, or size `event_capacity` for your burst.
+
+## Putting it together
+
+The two programs behind this page are complete, runnable and asserted in CI:
+
+```bash
+cargo run --example order_book
+cargo run --example exchange
+```
+
+For the API of each type, see [`OrderBook`](/api/dxcore/dxcore/trading/order_book/struct.OrderBook.html), [`Matcher`](/api/dxcore/dxcore/trading/matcher/struct.Matcher.html) and [`Exchange`](/api/dxcore/dxcore/trading/exchange/struct.Exchange.html) in the API reference.
