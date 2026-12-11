@@ -5,17 +5,11 @@
 # tarball and serves it at /api/dxcore/, next to the guides it syncs from
 # docs/*.mdx in this repository. Neither is built or hosted here.
 #
-# After publishing, an optional step tells the docs repo to rebuild. It needs
-# a token with write access to divergex/docs in the DOCS_DISPATCH_TOKEN
-# secret and is skipped without one.
-#
 # Test locally with `act`: it sets ACT, which skips the publishing steps.
 
 name: Publish API docs
 
 on:
-  push:
-    branches: [main]
   release:
     types: [published]
   workflow_dispatch:
@@ -30,8 +24,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      DOCS_DISPATCH_TOKEN: ${{ secrets.DOCS_DISPATCH_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -76,11 +68,5 @@ jobs:
           gh release view api-docs >/dev/null 2>&1 || gh release create api-docs \
             --prerelease --latest=false --target "$GITHUB_SHA" \
             --title "API docs (rolling)" \
-            --notes "Rolling build of the rustdoc API reference, replaced on every push to main. Consumed by the Divergex docs site."
+            --notes "Rolling build of the rustdoc API reference, replaced each time it is published. Consumed by the Divergex docs site."
           gh release upload api-docs api-docs.tar.gz --clobber
-
-      - name: Rebuild the docs site
-        if: ${{ !env.ACT && env.DOCS_DISPATCH_TOKEN != '' && (github.ref == 'refs/heads/main' || github.event_name == 'release') }}
-        env:
-          GH_TOKEN: ${{ secrets.DOCS_DISPATCH_TOKEN }}
-        run: gh api repos/divergex/docs/dispatches -f event_type=docs-updated

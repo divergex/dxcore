@@ -73,18 +73,17 @@ scripts/docs.sh serve   # http://localhost:3001/api/dxcore/
 
 The workflow `.github/workflows/publish-docs.yml` builds rustdoc, runs the
 examples the guide quotes, and uploads the API reference as `api-docs.tar.gz`
-on a rolling `api-docs` release of this repository. It runs on pushes to `main`
-and on release tags, and stamps rustdoc with the version of the latest `v*` git
-tag. With a `DOCS_DISPATCH_TOKEN` secret (write access to `divergex/docs`) it
-then triggers a rebuild of the docs site.
+on a rolling `api-docs` release of this repository. It runs when a release is
+published and on manual dispatch, and stamps rustdoc with the version of the
+latest `v*` git tag.
 
 The docs site downloads the tarball and serves it at `/api/dxcore/`. It also
 syncs the guide from `main` of this repository, so a change to `docs/` or the
 examples shows up after its next build.
 
 Test the workflow locally with
-`act push -W .github/workflows/publish-docs.yml --job build`; act skips the
-publishing steps.
+`act workflow_dispatch -W .github/workflows/publish-docs.yml --job build`; act
+skips the publishing steps.
 
 The docs cover only workspace crates (`--no-deps`), so third-party
 dependencies are not documented (duh).
