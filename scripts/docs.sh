@@ -7,7 +7,7 @@
 #   serve [port]   build the API reference and serve target/site (default 3001)
 #   preview [port] preview the guides in the Divergex docs site, showing only
 #                  dxcore: builds the API reference and serves it with the
-#                  guides at /api/, and reloads as docs/ and the
+#                  guides at /api/dxcore/, and reloads as docs/ and the
 #                  examples change (default 3000)
 #
 # preview needs Node and pnpm. It uses the docs site checkout at ../docs, or
@@ -51,7 +51,7 @@ preview() {
   site="$(site_dir)"
   (cd "$site" && pnpm install --frozen-lockfile)
 
-  # The site serves the API reference itself, at /api/.
+  # The site serves the API reference itself, at /api/dxcore/.
   api
 
   local sync=(node "$site/scripts/sync-docs.mjs" --local "dxcore=$repo" --only dxcore)

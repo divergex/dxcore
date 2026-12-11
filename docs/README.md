@@ -35,9 +35,9 @@ examples.
 MDX is stricter than Markdown: outside code spans and fences, `{`, `}` and `<`
 are parsed as JSX. Put types such as `Vec<T>` in backticks. Diagrams use
 ` ```mermaid ` fences. Link to other chapters with `./exchange.mdx`, and to the
-API reference by path, such as `/api/dxcore/trading/index.html`: the
-docs site serves the rustdoc doc root at `/api/`, so the crate name comes
-next. The sync fails on a link to a page that does not exist.
+API reference by path, such as `/api/dxcore/dxcore/trading/index.html`: the
+docs site serves the rustdoc doc root at `/api/dxcore/`, so the crate name
+comes next. The sync fails on a link to a page that does not exist.
 
 Preview the guide, showing only dxcore and reloading as you edit `docs/` or the
 examples:
@@ -77,7 +77,7 @@ on a rolling `api-docs` release of this repository. It runs when a release is
 published and on manual dispatch, and stamps rustdoc with the version of the
 latest `v*` git tag.
 
-The docs site downloads the tarball and serves it at `/api/`. It also
+The docs site downloads the tarball and serves it at `/api/dxcore/`. It also
 syncs the guide from `main` of this repository, so a change to `docs/` or the
 examples shows up after its next build.
 

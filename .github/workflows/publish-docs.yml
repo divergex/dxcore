@@ -2,7 +2,7 @@
 # release (`api-docs`, asset `api-docs.tar.gz`).
 #
 # The Divergex docs site (the `divergex/docs` Fumadocs app) downloads that
-# tarball and serves it at /api/, next to the guides it syncs from
+# tarball and serves it at /api/dxcore/, next to the guides it syncs from
 # docs/*.mdx in this repository. Neither is built or hosted here.
 #
 # Test locally with `act`: it sets ACT, which skips the publishing steps.
@@ -53,7 +53,7 @@ jobs:
           cargo run --example order_book -p dxcore
           cargo run --example exchange -p dxcore
 
-      # The doc root, so the docs site serves /api/dxcore/... and rustdoc's
+      # The doc root, so the docs site serves /api/dxcore/dxcore/... and rustdoc's
       # shared static files and search index sit beside the crate directories.
       - name: Package the API reference
         run: |
