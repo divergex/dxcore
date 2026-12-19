@@ -141,3 +141,21 @@ pub fn http_register(accessor: &HttpAccessor, registration: Registration) -> Res
 pub fn http_unregister(accessor: &HttpAccessor, uuid: String) -> Result<Value, Error> {
     accessor.delete(&format!("services/{uuid}"))
 }
+
+pub fn http_heartbeat(accessor: &HttpAccessor, uuid: String) -> Result<Value, Error> {
+    accessor.post(&format!("services/{uuid}/heartbeat"), &serde_json::json!({}))
+}
+
+pub fn http_discover(accessor: &HttpAccessor, tags: Vec<String>) -> Result<Value, Error> {
+    let mut query = url::form_urlencoded::Serializer::new(String::new());
+    for tag in &tags {
+        query.append_pair("tag", tag);
+    }
+    let query = query.finish();
+    let method = if query.is_empty() {
+        "discover".to_string()
+    } else {
+        format!("discover?{query}")
+    };
+    accessor.get(&method, &())
+}

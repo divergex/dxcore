@@ -50,6 +50,7 @@ impl StepInput for (i32, PolarsDataFrame) {
     }
 }
 
+#[derive(Clone)]
 pub struct TradingProxy {
     interface: Arc<Interface>,
 }
@@ -124,7 +125,12 @@ impl TradingProxy {
         let Some(snapshot) = self.call::<(), Option<StepSnapshot>>("step", &())? else {
             return Ok(None);
         };
-        let frame = snapshot.frame.into_inner();
+        let mut frame = snapshot.frame.into_inner();
+        if frame.get_column_index("date").is_some() {
+            frame
+                .try_apply("date", |dates| dates.cast(&DataType::Date))
+                .map_err(|e| Error::Interface(e.to_string()))?;
+        }
         let input = I::from_snapshot(snapshot.timestamp, &frame)?;
         Ok(Some(BacktestStep {
             input,

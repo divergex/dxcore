@@ -17,6 +17,10 @@ polars = { version = "0.46", features = ["ipc"] }
 
 # JSON values cross the service boundary as Python objects.
 serde_json = "1"
+serde = "1"
+
+# Python receives bar sizes and durations as datetime.timedelta.
+jiff = { version = "0.2", default-features = false, features = ["std"] }
 
 # Stream trait + StreamExt for the async executor bridge.
 futures = { version = "0.3", default-features = false, features = ["std"] }
@@ -34,3 +38,4 @@ ibapi = { version = "3", optional = true, default-features = false, features = [
 # lets `cargo test` link the crate without a host Python embedding.
 extension-module = ["pyo3/extension-module"]
 ibkr = ["dxcore/ibkr", "dep:ibapi"]
+redis = ["dxcore/redis"]

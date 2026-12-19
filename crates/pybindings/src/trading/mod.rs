@@ -8,7 +8,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use pyo3::prelude::*;
 
-pub(crate) use orders::{output_from_json, PyOrderData, PySignal};
+pub(crate) use orders::{output_from_json, PyOrder, PyOrderData, PySignal};
 
 /// Lock a mutex, recovering the guard if a previous holder panicked.
 ///

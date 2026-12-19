@@ -7,6 +7,16 @@ pub struct PyInstrument {
     inner: Instrument,
 }
 
+impl PyInstrument {
+    pub(crate) fn from_core(inner: Instrument) -> Self {
+        Self { inner }
+    }
+
+    pub(crate) fn to_core(&self) -> Instrument {
+        self.inner.clone()
+    }
+}
+
 #[pymethods]
 impl PyInstrument {
     #[new]

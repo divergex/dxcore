@@ -300,6 +300,10 @@ impl PyOrder {
     pub(crate) fn from_core(inner: Order) -> Self {
         Self { inner }
     }
+
+    pub(crate) fn to_core(&self) -> Order {
+        self.inner.clone()
+    }
 }
 
 pub(crate) fn output_from_json(py: Python<'_>, value: Value) -> PyResult<Py<PyAny>> {

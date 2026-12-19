@@ -137,6 +137,8 @@ fn register_defaults(registry: &mut Registry) {
     registry.register(
         ServiceSpec::new("mesh")
             .with_post("services", &[Protocol::Http])
-            .with_delete("unregister", &[Protocol::Http]),
+            .with_post("heartbeat", &[Protocol::Http])
+            .with_delete("unregister", &[Protocol::Http])
+            .with_get("discover", &[Protocol::Http]),
     );
 }
