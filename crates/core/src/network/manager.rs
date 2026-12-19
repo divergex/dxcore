@@ -25,6 +25,7 @@ struct Managed<S: Server> {
     server: Option<S>,
     handle: Option<S::Handle>,
     registration: Option<RegistrationHandle>,
+    tags: Vec<String>,
 }
 
 impl<S: Server> ServiceManager<S> {
@@ -58,8 +59,23 @@ impl<S: Server> ServiceManager<S> {
                 server: None,
                 handle: None,
                 registration: None,
+                tags: Vec::new(),
             },
         );
+        Ok(())
+    }
+
+    /// Labels `name`'s mesh registration for `GET /discover?tag=...`.
+    pub fn tag<T: Into<String>>(
+        &mut self,
+        name: &str,
+        tags: impl IntoIterator<Item = T>,
+    ) -> Result<(), ServiceError> {
+        let managed = self
+            .services
+            .get_mut(name)
+            .ok_or_else(|| ServiceError::UnknownAttribute(name.to_string()))?;
+        managed.tags = tags.into_iter().map(Into::into).collect();
         Ok(())
     }
 
@@ -109,6 +125,7 @@ impl<S: Server> ServiceManager<S> {
             let handle = RegistrationBuilder::new(Arc::clone(&managed.service), url)
                 .mesh(mesh_url)
                 .protocol(S::PROTOCOL)
+                .tags(managed.tags.clone())
                 .naming(self.naming.clone())
                 .register()
                 .map_err(|e| ServiceError::Internal(e.to_string()))?;

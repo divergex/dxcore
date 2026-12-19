@@ -21,6 +21,9 @@ pub(crate) fn into_service(obj: &Bound<'_, PyAny>) -> PyResult<Arc<dyn Service>>
     if let Ok(mesh) = obj.extract::<PyRef<super::mesh::PyMeshService>>() {
         return Ok(mesh.inner.clone());
     }
+    if let Ok(service) = obj.extract::<PyRef<crate::interface::service::PyTradingService>>() {
+        return Ok(Arc::clone(&service.inner));
+    }
     if let Ok(service) = obj.extract::<PyRef<PyFunctionalService>>() {
         let service = &*service;
         return Ok(Arc::clone(&service.inner) as Arc<dyn Service>);

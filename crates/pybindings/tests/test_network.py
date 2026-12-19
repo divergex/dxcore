@@ -81,6 +81,8 @@ def test_mesh_register_and_serve():
                 "name": "echo",
                 "url": "http://127.0.0.1:8080",
                 "protocols": ["http"],
+                "tags": [],
+                "endpoints": {"echo": {"protocols": ["http"]}},
             }
         ]
         posted = _post(
@@ -90,3 +92,17 @@ def test_mesh_register_and_serve():
         assert posted["uuid"] in mesh.registrations()
     finally:
         handle.stop()
+
+
+def test_protocols_include_websocket():
+    assert dxcore.Protocol.parse("ws") == dxcore.Protocol.Ws
+    assert str(dxcore.Protocol.Ws) == "ws"
+
+
+def test_mesh_options_are_validated():
+    dxcore.MeshService(ttl_seconds=30.0)
+    for ttl in (0, -1.0):
+        with pytest.raises(ValueError, match="positive"):
+            dxcore.MeshService(ttl_seconds=ttl)
+    with pytest.raises(dxcore.ServiceError, match="unsupported mesh backend"):
+        dxcore.MeshService(backend="ftp://example")
