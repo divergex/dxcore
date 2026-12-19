@@ -23,7 +23,7 @@ api() {
   if [[ -z "$tag" ]]; then
     tag="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
   fi
-  RUSTDOCFLAGS="--crate-version $tag" cargo doc --no-deps --workspace --features dxcore/strategies
+  CARGO_TARGET_DIR=target RUSTDOCFLAGS="--crate-version $tag" cargo doc --no-deps --workspace --features dxcore/strategies
   rm -rf target/site
   mkdir -p target/site
   cp -r target/doc target/site/api
