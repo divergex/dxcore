@@ -6,8 +6,10 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::base::{
-    call_entry, Deleter, Entry, Getter, Request, Response, Service, ServiceError, Setter,
+    call_entry, describe_entries, Deleter, Entry, Getter, Request, Response, Service,
+    ServiceError, Setter,
 };
+use super::spec::EndpointSpec;
 use crate::serialization::{from_value, to_value};
 
 pub struct FunctionalService<T> {
@@ -132,5 +134,9 @@ impl<T: Send + Sync + 'static> Service for FunctionalService<T> {
 
     fn endpoints(&self) -> Vec<String> {
         self.entries.keys().map(|name| format!("/{name}")).collect()
+    }
+
+    fn describe(&self) -> Vec<EndpointSpec> {
+        describe_entries(&self.entries)
     }
 }

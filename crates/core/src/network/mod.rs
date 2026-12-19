@@ -11,7 +11,7 @@ pub use mesh::{
 };
 pub use protocol::Protocol;
 pub use services::{
-    Attribute, AttributeService, ClassService, FunctionalService, Request, Response, Service,
-    ServiceError,
+    Attribute, AttributeService, ClassService, EndpointSpec, FunctionalService, Method, Request,
+    Response, Service, ServiceError,
 };
 pub use servers::{HttpServer, Server};

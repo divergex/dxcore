@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use dxcore::network::mesh::MeshService;
+use dxcore::network::mesh::{MeshOptions, MeshService};
 use dxcore::network::servers::HttpServer;
 
 const DEFAULT_HOST: &str = "127.0.0.1";
@@ -25,11 +25,43 @@ pub fn run(args: &[String]) {
     }
 }
 
+/// Where the registry lives and how it is kept clean.
+#[derive(Default)]
+struct Registry {
+    backend: Option<String>,
+    options: MeshOptions,
+}
+
+impl Registry {
+    fn mesh(&self) -> Result<MeshService, dxcore::network::services::ServiceError> {
+        match &self.backend {
+            Some(url) => MeshService::connect(url, self.options),
+            None => Ok(MeshService::with_options(self.options)),
+        }
+    }
+
+    /// The flags that recreate this registry in a child process.
+    fn flags(&self) -> Vec<String> {
+        let mut flags = Vec::new();
+        if let Some(url) = &self.backend {
+            flags.extend(["--backend".to_string(), url.clone()]);
+        }
+        if self.options.health_check {
+            flags.push("--health-check".to_string());
+        }
+        if let Some(ttl) = self.options.ttl {
+            flags.extend(["--ttl".to_string(), ttl.as_secs_f64().to_string()]);
+        }
+        flags
+    }
+}
+
 fn start(args: &[String]) {
     let mut host = DEFAULT_HOST.to_string();
     let mut port = DEFAULT_PORT;
     let mut detached = false;
     let mut pid_file: Option<PathBuf> = None;
+    let mut registry = Registry::default();
 
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -47,19 +79,35 @@ fn start(args: &[String]) {
                 Some(value) => pid_file = Some(value.into()),
                 None => return err("--pid-file requires a value"),
             },
+            "--backend" => match it.next() {
+                Some(value) => registry.backend = Some(value.clone()),
+                None => return err("--backend requires a url"),
+            },
+            "--health-check" => registry.options.health_check = true,
+            "--ttl" => match it.next().and_then(|v| v.parse::<f64>().ok()) {
+                Some(seconds) if seconds > 0.0 && seconds.is_finite() => {
+                    registry.options.ttl = Some(Duration::from_secs_f64(seconds));
+                }
+                _ => return err("--ttl requires a positive number of seconds"),
+            },
             other => return err(&format!("unknown flag: {other}")),
         }
     }
 
     if detached {
-        start_detached(&host, port, &pid_file.unwrap_or_else(default_pid_file));
-    } else if let Err(e) = serve(&host, port, pid_file.as_deref()) {
+        start_detached(&host, port, &pid_file.unwrap_or_else(default_pid_file), &registry);
+    } else if let Err(e) = serve(&host, port, pid_file.as_deref(), &registry) {
         eprintln!("failed to start mesh: {e}");
     }
 }
 
-fn serve(host: &str, port: u16, pid_file: Option<&Path>) -> Result<(), Box<dyn std::error::Error>> {
-    let mesh = Arc::new(MeshService::new());
+fn serve(
+    host: &str,
+    port: u16,
+    pid_file: Option<&Path>,
+    registry: &Registry,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mesh = Arc::new(registry.mesh()?);
     let server = HttpServer::bind((host, port), mesh)?;
     if let Some(path) = pid_file {
         std::fs::write(path, std::process::id().to_string())?;
@@ -69,7 +117,7 @@ fn serve(host: &str, port: u16, pid_file: Option<&Path>) -> Result<(), Box<dyn s
     Ok(())
 }
 
-fn start_detached(host: &str, port: u16, pid_file: &Path) {
+fn start_detached(host: &str, port: u16, pid_file: &Path, registry: &Registry) {
     let _ = std::fs::remove_file(pid_file);
     let exe = match std::env::current_exe() {
         Ok(exe) => exe,
@@ -86,6 +134,7 @@ fn start_detached(host: &str, port: u16, pid_file: &Path) {
             "--pid-file",
         ])
         .arg(pid_file)
+        .args(registry.flags())
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -168,5 +217,8 @@ fn default_pid_file() -> PathBuf {
 
 fn err(message: &str) {
     eprintln!("{message}");
-    eprintln!("usage: dxcore mesh start [--host <host>] [--port <port>] [--detached]");
+    eprintln!(
+        "usage: dxcore mesh start [--host <host>] [--port <port>] [--detached] \
+         [--backend <memory://|redis://url>] [--health-check] [--ttl <seconds>]"
+    );
 }

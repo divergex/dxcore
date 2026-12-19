@@ -1,4 +1,5 @@
 use super::feed::Feed;
+use super::spec::{EndpointSpec, Method};
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::{Arc, RwLock};
@@ -63,6 +64,15 @@ pub trait Service: Send + Sync {
         Vec::new()
     }
 
+    /// What each endpoint accepts and returns; it feeds `GET /openapi.json`. The
+    /// default lists the names from `endpoints` as GET and POST, without schemas.
+    fn describe(&self) -> Vec<EndpointSpec> {
+        self.endpoints()
+            .iter()
+            .map(|name| EndpointSpec::new(name, [Method::Get, Method::Post]))
+            .collect()
+    }
+
     fn feeds(&self) -> Vec<Feed> {
         Vec::new()
     }
@@ -100,8 +110,10 @@ pub(crate) fn call_entry<T: Send + Sync + 'static>(
 ) -> Result<Response, ServiceError> {
     match request {
         Request::Get { attribute, args } => {
+            // `name?key=value` carries the arguments; services that read the query parse it themselves.
+            let name = attribute.split('?').next().unwrap_or_default();
             let entry = entries
-                .get(&attribute)
+                .get(name)
                 .ok_or_else(|| ServiceError::UnknownAttribute(attribute.clone()))?;
             let getter = entry
                 .get
@@ -160,4 +172,23 @@ pub(crate) fn call_entry<T: Send + Sync + 'static>(
             })
         }
     }
+}
+
+pub(crate) fn describe_entries<T>(entries: &HashMap<String, Entry<T>>) -> Vec<EndpointSpec> {
+    let mut specs: Vec<EndpointSpec> = entries
+        .iter()
+        .map(|(name, entry)| {
+            let methods = [
+                (entry.get.is_some(), Method::Get),
+                (entry.set.is_some(), Method::Put),
+                (entry.post.is_some(), Method::Post),
+                (entry.delete.is_some(), Method::Delete),
+            ]
+            .into_iter()
+            .filter_map(|(present, method)| present.then_some(method));
+            EndpointSpec::new(name, methods)
+        })
+        .collect();
+    specs.sort_by(|a, b| a.name.cmp(&b.name));
+    specs
 }

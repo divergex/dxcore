@@ -1,0 +1,9 @@
+target
+dist
+docs
+.git
+.github
+.env
+.pytest_cache
+**/*.so
+**/__pycache__

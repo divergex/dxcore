@@ -2,6 +2,8 @@ pub mod attribute;
 mod base;
 mod feed;
 pub mod functional;
+pub mod openapi;
+mod spec;
 
 use std::sync::{Arc, RwLock};
 
@@ -12,6 +14,7 @@ pub use attribute::{Attribute, AttributeService};
 pub use base::{Request, Response, Service, ServiceError};
 pub use feed::{Feed, FeedCursor, FeedEvent};
 pub use functional::FunctionalService;
+pub use spec::{EndpointSpec, Method};
 
 /// Serves one instance's attributes and functions; attribute names take
 /// precedence when both register the same name.
@@ -108,5 +111,16 @@ impl<T: Send + Sync + 'static> Service for ClassService<T> {
         let mut endpoints = self.attributes.endpoints();
         endpoints.extend(self.functions.endpoints());
         endpoints
+    }
+
+    fn describe(&self) -> Vec<EndpointSpec> {
+        let mut specs = self.attributes.describe();
+        for spec in self.functions.describe() {
+            // Attribute names take precedence, as in `call`.
+            if !specs.iter().any(|existing| existing.name == spec.name) {
+                specs.push(spec);
+            }
+        }
+        specs
     }
 }

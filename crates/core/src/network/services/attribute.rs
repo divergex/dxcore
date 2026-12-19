@@ -5,7 +5,10 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::Value;
 
-use super::base::{call_entry, Entry, Getter, Request, Response, Service, ServiceError, Setter};
+use super::base::{
+    call_entry, describe_entries, Entry, Getter, Request, Response, Service, ServiceError, Setter,
+};
+use super::spec::EndpointSpec;
 use crate::serialization::{from_value, to_value};
 
 pub struct Attribute<T, A> {
@@ -142,5 +145,9 @@ impl<T: Send + Sync + 'static> Service for AttributeService<T> {
 
     fn endpoints(&self) -> Vec<String> {
         self.entries.keys().map(|name| format!("/{name}")).collect()
+    }
+
+    fn describe(&self) -> Vec<EndpointSpec> {
+        describe_entries(&self.entries)
     }
 }

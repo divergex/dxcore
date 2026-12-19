@@ -10,6 +10,7 @@ repository.workspace = true
 integration = []
 strategies = []
 ibkr = ["dep:ibapi", "dep:dotenvy"]
+redis = ["dep:redis"]
 
 [dependencies]
 ibapi = { version = "3", optional = true, features = [
@@ -27,6 +28,8 @@ tokio-stream = { version = "0.1", features = ["time"] }
 tiny_http = "0.12"
 uuid = { version = "1", features = ["v4"] }
 tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+redis = { version = "1.8.5", default-features = false, optional = true }
+url = "2"
 
 [dev-dependencies]
 dotenvy = "0.15"

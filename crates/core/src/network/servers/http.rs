@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use tiny_http::{Header, Method, Response, Server, StatusCode};
 
-use crate::network::services::{Request, Response as ServiceResponse, Service, ServiceError};
+use crate::network::services::{
+    openapi, EndpointSpec, Method as SpecMethod, Request, Response as ServiceResponse, Service, ServiceError,
+};
 
 pub struct HttpServer {
     server: Arc<Server>,
@@ -89,10 +91,33 @@ fn dispatch(
     request: &mut tiny_http::Request,
 ) -> Response<std::io::Cursor<Vec<u8>>> {
     let attribute = request.url().trim_start_matches('/').to_string();
+    let (path, query) = match attribute.split_once('?') {
+        Some((path, query)) => (path.to_string(), query.to_string()),
+        None => (attribute.clone(), String::new()),
+    };
 
+    if matches!(request.method(), Method::Get) {
+        match path.as_str() {
+            "openapi.json" => {
+                let server = server_url(request);
+                let mut endpoints = service.describe();
+                if !endpoints.iter().any(|spec| spec.name == "health") {
+                    endpoints.push(EndpointSpec::new("health", [SpecMethod::Get]).summary("Liveness"));
+                }
+                return json_response(openapi::document(&service.name(), server.as_deref(), &endpoints));
+            }
+            "docs" => return docs_page(),
+            _ => {}
+        }
+    }
+
+    let liveness = matches!(request.method(), Method::Get) && path == "health";
     let service_request = match request.method() {
         Method::Get => match parse_optional_json_body(request) {
-            Ok(args) => Request::Get { attribute, args },
+            Ok(args) => Request::Get {
+                attribute,
+                args: args.or_else(|| query_args(&query)),
+            },
             Err(response) => return response,
         },
         Method::Put => match parse_json_body(request) {
@@ -109,8 +134,65 @@ fn dispatch(
 
     match service.call(service_request) {
         Ok(ServiceResponse { value }) => json_response(value),
+        Err(ServiceError::UnknownAttribute(_)) if liveness => json_response(serde_json::json!({ "status": "ok" })),
         Err(err) => json_error(status_for(&err), err.to_string()),
     }
+}
+
+/// `Host` of the request as a URL, so the OpenAPI document points back at this server.
+fn server_url(request: &tiny_http::Request) -> Option<String> {
+    request
+        .headers()
+        .iter()
+        .find(|header| header.field.equiv("Host"))
+        .map(|header| format!("http://{}", header.value))
+}
+
+/// A GET's arguments from its query string: numbers and booleans are parsed, anything
+/// else stays a string, and a repeated key becomes an array.
+fn query_args(query: &str) -> Option<serde_json::Value> {
+    let mut arguments = serde_json::Map::new();
+    for (key, raw) in url::form_urlencoded::parse(query.as_bytes()) {
+        let value = match serde_json::from_str::<serde_json::Value>(&raw) {
+            Ok(parsed @ (serde_json::Value::Number(_) | serde_json::Value::Bool(_))) => parsed,
+            _ => serde_json::Value::String(raw.into_owned()),
+        };
+        match arguments.remove(key.as_ref()) {
+            None => {
+                arguments.insert(key.into_owned(), value);
+            }
+            Some(serde_json::Value::Array(mut values)) => {
+                values.push(value);
+                arguments.insert(key.into_owned(), serde_json::Value::Array(values));
+            }
+            Some(first) => {
+                arguments.insert(key.into_owned(), serde_json::Value::Array(vec![first, value]));
+            }
+        }
+    }
+    (!arguments.is_empty()).then_some(serde_json::Value::Object(arguments))
+}
+
+/// Swagger UI for `/openapi.json`. The page loads its assets from a CDN, so the browser needs internet access.
+const DOCS_PAGE: &str = r##"<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>API docs</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css">
+</head>
+<body>
+<div id="ui"></div>
+<script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+<script>SwaggerUIBundle({ url: "openapi.json", dom_id: "#ui" });</script>
+</body>
+</html>
+"##;
+
+fn docs_page() -> Response<std::io::Cursor<Vec<u8>>> {
+    Response::from_string(DOCS_PAGE)
+        .with_status_code(StatusCode(200))
+        .with_header(Header::from_bytes("Content-Type", "text/html; charset=utf-8").unwrap())
 }
 
 /// Parse the request body as JSON, or `None` when the client sent no body.
